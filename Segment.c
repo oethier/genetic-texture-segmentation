@@ -16,17 +16,80 @@
 #include <string.h>
 
 #include "FonctionDemo.h"
+#include "ImageProcessing.c"
+#include "GeneticOptimizer.c"
 
 /*------------------------------------------------*/
 /* DEFINITIONS -----------------------------------*/      
 /*------------------------------------------------*/
 
 #define NAME_IMG_OUT "segmentation" 
+#define N_FEATURES 4 
+#define POPULATION_SIZE 50 
+#define MAX_GENERATIONS 50 
+#define CROSSOVER_RATE 0.5 
+#define MUTATION_RATE 0.5 
 
 /*------------------------------------------------*/
 /* PROGRAMME PRINCIPAL   -------------------------*/                     
 /*------------------------------------------------*/
 int main(int argc, char *argv[])
 {
-    
+    int i,j;
+    int window_length;
+    int length,width;
+
+    float** img;  /* image a segmenter */
+    float** img_tags;  /* image segmentee */
+    float*** img_features;  /* img features */
+    float* solution;  /* img features */
+
+    if(argc<2){
+        printf("Usage :\n\t TpIFT6150-4-A image_a_segmenter\n\n");
+        return 0;
+    }
+
+    printf("Entrez la taille de la fenetre (un seul cote, doit etre impair): ");
+    scanf("%d",&window_length);
+
+    /* Ouvrir l'image d'entree */
+    img = LoadImagePgm(argv[1], &length, &width);
+
+    img_features = fmatrix_allocate_3d(length, width, N_FEATURES);
+    img_tags = fmatrix_allocate_2d(length, width);
+    solution = fmatrix_allocate_1d(N_FEATURES);
+
+    /* normalisation pour stabiliser la regression logistique */
+    Recal(img, length, width);
+    Mult(img, 1.0/255, length, width);
+
+    printf("\n\nCalcul des <<features>> de l'image...");
+    img_features = ComputeImageStatistics(img, length, width, window_length, N_FEATURES);
+
+    printf("\n\nOptimisation en cours via algorithme genetique...");
+    solution = GeneticOptimization(POPULATION_SIZE,MAX_GENERATIONS,CROSSOVER_RATE,MUTATION_RATE,img_features,length, width);
+
+    printf("\n\nImportance relative de chaque <<feature>>:\n");
+    for (i=0;i<N_FEATURES;i++) printf("\t%.2f", solution[i]);
+
+    printf("\n\nCalcul du champ d'etiquettes depuis la meilleure solution...");
+    GetImageTags(img_tags, img_features, solution, length, width);
+
+    /* Sauvegarde du champ d'etiquettes */
+    Recal(img_tags,length,width);
+    SaveImagePgm(NAME_IMG_OUT, img_tags, length, width);
+
+    /* Liberation de memoire */
+    free_fmatrix_2d(img);
+    free_fmatrix_2d(img_tags);
+    free_fmatrix_3d(img_features);
+    free_fmatrix_1d(solution);
+
+    /* Affichage du champ d'etiquettes */
+    system("display segmentation.pgm&"); 
+
+    /*retour sans probleme*/ 
+    printf("\n C'est fini... \n\n\n");
+    return 0; 	 
+
 }

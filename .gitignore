@@ -1,3 +1,4 @@
 FonctionDemo.c
 FonctionDemo.h
 *.o
+*.pgm

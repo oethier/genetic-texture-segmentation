@@ -89,3 +89,73 @@ void free_fmatrix_3d(float*** pmat)
    }
   free(pmat);
  }
+
+ void ComputeMoments(float* vec, float* moments, int vec_lgth, int n_moments)
+ {
+  int n, i;
+  float sum;
+  float mean;
+
+  for (n=1;n<n_moments+1;n++)
+  {
+    sum=0.0;
+    if (n==1)
+    {
+      // compute mean
+      for (i=0;i<vec_lgth;i++)
+        sum += vec[i];
+      mean = sum/vec_lgth;
+    }
+    else
+    {
+      // compute centered moment n
+      for (i=0;i<vec_lgth;i++)
+        sum += pow(vec[i] - mean, n);
+    }
+    moments[n-1] = sum/vec_lgth;
+  }
+ }
+
+  //----------------------------------------------------------*/
+/* Compute image features based on centered moments          */
+/*----------------------------------------------------------*/
+float*** ComputeImageStatistics(float** img,int lgth, int wdth, int window_length, int n_moments)
+{ 
+  // window_length should be odd
+  if (window_length <= 0 || window_length % 2 == 0){
+    printf("\nSvp entrez une taille de fenetre impaire.");
+    return NULL;}
+
+  int i,j,m,n,k,l;
+  int window_size = window_length*window_length;
+  float* vec;
+  float* moments;
+  float*** img_features;
+
+  vec = fmatrix_allocate_1d(window_size);
+  moments = fmatrix_allocate_1d(n_moments);
+  img_features = fmatrix_allocate_3d(lgth, wdth, n_moments);
+
+  for (i=0;i<lgth;i++) for (j=0;j<wdth;j++)
+  {
+    for (m=0;m<window_length;m++) for (n=0;n<window_length;n++)
+    {
+      // periodic boundaries
+      k = (((i - window_length/2 + m) % lgth) + lgth) % lgth;
+      l = (((j - window_length/2 + n) % wdth) + wdth) % wdth;
+      vec[m*window_length + n] = img[k][l];
+    }
+    ComputeMoments(vec, moments, window_size, n_moments);
+
+    for (k=0;k<n_moments;k++)
+    {
+      img_features[i][j][k] = moments[k];
+    }
+  }
+
+  free_fmatrix_1d(vec);
+  free_fmatrix_1d(moments);
+
+
+  return img_features;
+}
