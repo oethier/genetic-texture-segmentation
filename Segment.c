@@ -24,11 +24,11 @@
 /*------------------------------------------------*/
 
 #define NAME_IMG_OUT "segmentation" 
-#define N_FEATURES 4 
-#define POPULATION_SIZE 50 
-#define MAX_GENERATIONS 50 
-#define CROSSOVER_RATE 0.5 
-#define MUTATION_RATE 0.5 
+#define N_FEATURES 1
+#define POPULATION_SIZE 100 
+#define MAX_GENERATIONS 100 
+#define CROSSOVER_RATE 1.0 
+#define MUTATION_RATE 1.0
 
 /*------------------------------------------------*/
 /* PROGRAMME PRINCIPAL   -------------------------*/                     
@@ -38,6 +38,7 @@ int main(int argc, char *argv[])
     int i,j;
     int window_length;
     int length,width;
+    float alpha;
 
     float** img;  /* image a segmenter */
     float** img_tags;  /* image segmentee */
@@ -51,6 +52,8 @@ int main(int argc, char *argv[])
 
     printf("Entrez la taille de la fenetre (un seul cote, doit etre impair): ");
     scanf("%d",&window_length);
+    printf("Entrez le poid relatif l'agglomeration physique (alpha): ");
+    scanf("%f",&alpha);
 
     /* Ouvrir l'image d'entree */
     img = LoadImagePgm(argv[1], &length, &width);
@@ -67,7 +70,7 @@ int main(int argc, char *argv[])
     img_features = ComputeImageStatistics(img, length, width, window_length, N_FEATURES);
 
     printf("\n\nOptimisation en cours via algorithme genetique...");
-    solution = GeneticOptimization(POPULATION_SIZE,MAX_GENERATIONS,CROSSOVER_RATE,MUTATION_RATE,img_features,length, width);
+    solution = GeneticOptimization(POPULATION_SIZE,MAX_GENERATIONS,CROSSOVER_RATE,MUTATION_RATE,img_features, alpha, length, width);
 
     printf("\n\nImportance relative de chaque <<feature>>:\n");
     for (i=0;i<N_FEATURES;i++) printf("\t%.2f", solution[i]);

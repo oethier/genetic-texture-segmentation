@@ -20,13 +20,24 @@
 /*------------------------------------------------*/
 /* DEFINITIONS -----------------------------------*/      
 /*------------------------------------------------*/
-#define INDIVIDUAL_DIM 4
+#define INDIVIDUAL_DIM 1
 #define NUM_ELITES 10
 #define TEMPERATURE 1.0
 
 /*------------------------------------------------*/
 /* FONCTIONS -------------------------------------*/                     
 /*------------------------------------------------*/
+void BuildImageGrid(float*** img_grid, int lgth, int wdth)
+{
+    int i,j;
+
+    for (i=0;i<lgth;i++) for (j=0;j<wdth;j++)
+    {
+        img_grid[i][j][0] = i;
+        img_grid[i][j][1] = j;
+    }
+
+}
 float ProbaRegression(float* features,float* individual)
 {
     int k;
@@ -99,7 +110,7 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
                 mean1[k]+=img_features[i][j][k];
             }
         }
-        if (image_tags[i][j]=0.0) count0++;
+        if (image_tags[i][j]==0.0) count0++;
         else count1++;
     }
 
@@ -115,7 +126,12 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
     if (count0>0) kclusters++;
     if (count1>0) kclusters++;
     if (kclusters<2)
+    {
+        free_fmatrix_1d(global_mean);
+        free_fmatrix_1d(mean0);
+        free_fmatrix_1d(mean1);
         return 1.0;
+    }
 
     // compute between-cluster sum of squares BCSS
     for (k=0;k<INDIVIDUAL_DIM;k++)
@@ -171,23 +187,25 @@ void GetImageTags(float** img_tags, float*** img_features, float* individual, in
     free_fmatrix_1d(features);
 }
 
-float EvaluateIndividualFitness(float* individual, float*** img_features, int lgth, int wdth)
+float EvaluateIndividualFitness(float* individual, float*** img_features, float*** img_grid, float alpha, int lgth, int wdth)
 {   
     int i,j,k;
-    float score;
+    float score_features;
+    float score_position;
     float** img_tags;
     
     img_tags = fmatrix_allocate_2d(lgth, wdth);
     
     GetImageTags(img_tags, img_features, individual, lgth, wdth);
-    score = CalinskiHarabasz(img_tags, img_features, lgth,wdth);
-    
+    score_features = CalinskiHarabasz(img_tags, img_features, lgth,wdth);
+    score_position = CalinskiHarabasz(img_tags, img_grid, lgth,wdth);
+
     free_fmatrix_2d(img_tags);
     
-    return score;
+    return score_features + alpha*score_position;
 }
 
-float* EvaluatePopulationFitness(float** population,int pop_size, float*** img_features, int lgth, int wdth)
+float* EvaluatePopulationFitness(float** population,int pop_size, float*** img_features, float*** img_grid, float alpha, int lgth, int wdth)
 {   
     int i,j;
     float* fitness_scores;
@@ -199,7 +217,7 @@ float* EvaluatePopulationFitness(float** population,int pop_size, float*** img_f
     for (i=0;i<pop_size;i++)
     {   
         for (j=0;j<INDIVIDUAL_DIM;j++) indv[j]=population[i][j];
-        fitness_scores[i] = EvaluateIndividualFitness(indv, img_features, lgth, wdth);
+        fitness_scores[i] = EvaluateIndividualFitness(indv, img_features, img_grid, alpha, lgth, wdth);
     }
     free_fmatrix_1d(indv);
     return fitness_scores;
@@ -314,12 +332,13 @@ void Mutate(float* child, float std)
         child[k]+=gaussian_noise(0.0,std);
 }
 
-float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate,float mutation_rate,float*** img_features,int lgth, int wdth)
+float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate,float mutation_rate,float*** img_features, float alpha, int lgth, int wdth)
 {   
     /*
     pop_size mus be pair
     */
     int i,j,k;
+    float*** img_grid;
     float** population;
     float** next_population;
     float** elites;
@@ -330,10 +349,10 @@ float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate
     float* child1;
     float* child2;
     float* pop_scores;
-    float std=1.0;
+    float std=5.0;
     float best_score;
     float current_best_score;
-    int tolerance=3;
+    int tolerance=100;
     int tolerance_counter=0;
 
     population=NULL;
@@ -344,13 +363,14 @@ float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate
     parent2=NULL;
     pop_scores=NULL;
 
+    img_grid = fmatrix_allocate_3d(lgth, wdth, 2);
     next_population = fmatrix_allocate_2d(pop_size, INDIVIDUAL_DIM);
     child1 = fmatrix_allocate_1d(INDIVIDUAL_DIM);
     child2 = fmatrix_allocate_1d(INDIVIDUAL_DIM);
 
-
+    BuildImageGrid(img_grid, lgth, wdth);
     population = InitializeRandomPopulation(pop_size);
-    pop_scores = EvaluatePopulationFitness(population, pop_size, img_features, lgth, wdth);
+    pop_scores = EvaluatePopulationFitness(population, pop_size, img_features, img_grid, alpha, lgth, wdth);
     best_solution = GetBest(population, pop_scores, pop_size);
     best_score = GetMin(pop_scores, pop_size);
 
@@ -398,7 +418,7 @@ float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate
 
         // compute current best solution and score
         free_fmatrix_1d(pop_scores);
-        pop_scores = EvaluatePopulationFitness(population, pop_size, img_features, lgth, wdth);
+        pop_scores = EvaluatePopulationFitness(population, pop_size, img_features, img_grid, alpha, lgth, wdth);
         current_best_solution = GetBest(population, pop_scores, pop_size);
         current_best_score = GetMin(pop_scores, pop_size);
 
@@ -413,12 +433,15 @@ float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate
         }
         else tolerance_counter++;
 
+        printf("\nGeneration %d (tolerance %d), best score: %0.6f", k, tolerance_counter, best_score);
+
         // termination condition
         if (tolerance_counter>tolerance) {printf("\n\nTolerance atteinte");
             break;}
     }
 
     // free memory
+    free_fmatrix_3d(img_grid);
     free_fmatrix_2d(population);
     free_fmatrix_2d(next_population);
     free_fmatrix_1d(current_best_solution);
