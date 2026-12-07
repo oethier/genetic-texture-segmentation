@@ -20,8 +20,6 @@
 /*------------------------------------------------*/
 /* DEFINITIONS -----------------------------------*/      
 /*------------------------------------------------*/
-#define INPUT_FEATURE_COUNT 1
-#define INDIVIDUAL_DIM (INPUT_FEATURE_COUNT + 1)
 #define NUM_ELITES 10
 #define TEMPERATURE 1.0
 
@@ -50,14 +48,14 @@ void BuildImageGrid(float*** img_grid, int lgth, int wdth)
     }
 
 }
-float ProbaRegression(float* features,float* individual)
+float ProbaRegression(float* features, float* individual, int feature_count)
 {
     int k;
     float value=0.0;
     float prob;
 
-    for (k=0;k<INPUT_FEATURE_COUNT;k++) value+=individual[k]*features[k];
-    value+=individual[INPUT_FEATURE_COUNT];// add bias
+    for (k=0;k<feature_count;k++) value+=individual[k]*features[k];
+    value+=individual[feature_count];// add bias
     // logistic regression
     prob = 1.0/(1.0+exp(-value));
     if (prob < 0.5)
@@ -66,21 +64,21 @@ float ProbaRegression(float* features,float* individual)
         return 1;
 }
 
-void CopyIndividual(float* source,float* destination)
+void CopyIndividual(float* source,float* destination,int individual_dim)
 {
     int k;
 
-    for (k=0;k<INDIVIDUAL_DIM;k++) destination[k]=source[k];
+    for (k=0;k<individual_dim;k++) destination[k]=source[k];
 }
 
-float** InitializeRandomPopulation(int pop_size)
+float** InitializeRandomPopulation(int pop_size,int individual_dim)
 {
     int i,j;
     float** population;
 
-    population = fmatrix_allocate_2d(pop_size, INDIVIDUAL_DIM);
+    population = fmatrix_allocate_2d(pop_size, individual_dim);
 
-    for (i=0;i<pop_size;i++) for (j=0;j<INDIVIDUAL_DIM;j++)
+    for (i=0;i<pop_size;i++) for (j=0;j<individual_dim;j++)
         population[i][j] = signed_gaussian_noise(0.0,1.0);
 
     return population;
@@ -189,22 +187,22 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
     return score;
 }
 
-void GetImageTags(float** img_tags, float*** img_features, float* individual, int lgth, int wdth)
+void GetImageTags(float** img_tags, float*** img_features, float* individual, int feature_count, int lgth, int wdth)
 {   
     int i,j,k;
     float* features;
 
-    features = fmatrix_allocate_1d(INPUT_FEATURE_COUNT);
+    features = fmatrix_allocate_1d(feature_count);
 
     for (i=0;i<lgth;i++) for (j=0;j<wdth;j++)
     {
-        for (k=0;k<INPUT_FEATURE_COUNT;k++) features[k]=img_features[i][j][k];
-        img_tags[i][j] = ProbaRegression(features, individual);
+        for (k=0;k<feature_count;k++) features[k]=img_features[i][j][k];
+        img_tags[i][j] = ProbaRegression(features, individual, feature_count);
     }
     free_fmatrix_1d(features);
 }
 
-float EvaluateIndividualFitness(float* individual, float*** img_features, float*** img_grid, float alpha, int lgth, int wdth)
+float EvaluateIndividualFitness(float* individual, float*** img_features, float*** img_grid, int feature_count, float alpha, int lgth, int wdth)
 {   
     float score_features;
     float score_position;
@@ -212,8 +210,8 @@ float EvaluateIndividualFitness(float* individual, float*** img_features, float*
     
     img_tags = fmatrix_allocate_2d(lgth, wdth);
     
-    GetImageTags(img_tags, img_features, individual, lgth, wdth);
-    score_features = CalinskiHarabasz(img_tags, img_features, lgth, wdth, INPUT_FEATURE_COUNT);
+    GetImageTags(img_tags, img_features, individual, feature_count, lgth, wdth);
+    score_features = CalinskiHarabasz(img_tags, img_features, lgth, wdth, feature_count);
     score_position = CalinskiHarabasz(img_tags, img_grid, lgth, wdth, 2);
 
     free_fmatrix_2d(img_tags);
@@ -221,44 +219,44 @@ float EvaluateIndividualFitness(float* individual, float*** img_features, float*
     return score_features + alpha*score_position;
 }
 
-float* EvaluatePopulationFitness(float** population,int pop_size, float*** img_features, float*** img_grid, float alpha, int lgth, int wdth)
+float* EvaluatePopulationFitness(float** population,int pop_size, float*** img_features, float*** img_grid, int feature_count, float alpha, int lgth, int wdth)
 {   
     int i,j;
     float* fitness_scores;
     float* indv;
 
     fitness_scores = fmatrix_allocate_1d(pop_size);
-    indv = fmatrix_allocate_1d(INDIVIDUAL_DIM);
+    indv = fmatrix_allocate_1d(feature_count+1);
 
     for (i=0;i<pop_size;i++)
     {   
-        for (j=0;j<INDIVIDUAL_DIM;j++) indv[j]=population[i][j];
-        fitness_scores[i] = EvaluateIndividualFitness(indv, img_features, img_grid, alpha, lgth, wdth);
+        for (j=0;j<feature_count+1;j++) indv[j]=population[i][j];
+        fitness_scores[i] = EvaluateIndividualFitness(indv, img_features, img_grid, feature_count, alpha, lgth, wdth);
     }
     free_fmatrix_1d(indv);
     return fitness_scores;
 }
 
-float* GetBest(float** population, float* pop_scores, int pop_size)
+float* GetBest(float** population, float* pop_scores, int pop_size, int individual_dim)
 {
     int i,j,best=0;
     float* individual;
 
-    individual = fmatrix_allocate_1d(INDIVIDUAL_DIM);
+    individual = fmatrix_allocate_1d(individual_dim);
     for (i=1;i<pop_size;i++)
         if (pop_scores[i]<pop_scores[best]) best=i;
 
-    for (j=0;j<INDIVIDUAL_DIM;j++) individual[j]=population[best][j];
+    for (j=0;j<individual_dim;j++) individual[j]=population[best][j];
     return individual;
 }
 
-float** GetNBest(float** population,float* pop_scores, int pop_size, int n)
+float** GetNBest(float** population,float* pop_scores, int pop_size, int n, int individual_dim)
 {
     int i,j,k,best;
     float** individuals;
     int* used;
 
-    individuals = fmatrix_allocate_2d(n, INDIVIDUAL_DIM);
+    individuals = fmatrix_allocate_2d(n, individual_dim);
     used = (int*)malloc(sizeof(int)*pop_size);
 
     for (i=0;i<pop_size;i++) used[i]=0;
@@ -270,7 +268,7 @@ float** GetNBest(float** population,float* pop_scores, int pop_size, int n)
 
         if (best==-1) break;
         used[best]=1;
-        for (k=0;k<INDIVIDUAL_DIM;k++) individuals[i][k]=population[best][k];
+        for (k=0;k<individual_dim;k++) individuals[i][k]=population[best][k];
     }
 
     free(used);
@@ -285,14 +283,14 @@ float GetMin(float* values, int pop_size)
     for (i=1;i<pop_size;i++) if (values[i]<min) min=values[i];
     return min;
 }
-float* SelectIndividual(float** population,float* pop_scores, int pop_size)
+float* SelectIndividual(float** population,float* pop_scores, int pop_size, int individual_dim)
 {
     int i,best;
     float* individual;
     float* probabilities;
     float min,sum,r;
 
-    individual = fmatrix_allocate_1d(INDIVIDUAL_DIM);
+    individual = fmatrix_allocate_1d(individual_dim);
     probabilities = fmatrix_allocate_1d(pop_size);
 
     min=pop_scores[0];
@@ -318,15 +316,15 @@ float* SelectIndividual(float** population,float* pop_scores, int pop_size)
         }
     }
 
-    for (i=0;i<INDIVIDUAL_DIM;i++) individual[i]=population[best][i];
+    for (i=0;i<individual_dim;i++) individual[i]=population[best][i];
     free_fmatrix_1d(probabilities);
     return individual;
 }
-void Crossover(float* parent1,float* parent2,float* child1,float* child2)
+void Crossover(float* parent1,float* parent2,float* child1,float* child2,int individual_dim)
 {
     int k;
 
-    for (k=0;k<INDIVIDUAL_DIM;k++)
+    for (k=0;k<individual_dim;k++)
     {
         if (randomize()<0.5)
         {
@@ -340,20 +338,21 @@ void Crossover(float* parent1,float* parent2,float* child1,float* child2)
         }
     }
 }
-void Mutate(float* child, float std)
+void Mutate(float* child, float std, int individual_dim)
 {
     int k;
 
-    for (k=0;k<INDIVIDUAL_DIM;k++)
+    for (k=0;k<individual_dim;k++)
         child[k]+=signed_gaussian_noise(0.0,std);
 }
 
-float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate,float mutation_rate,float*** img_features, float alpha, int lgth, int wdth)
+float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate,float mutation_rate,float*** img_features, int feature_count, float alpha, int lgth, int wdth)
 {   
     /*
     pop_size mus be pair
     */
     int i,j,k;
+    int individual_dim;
     float*** img_grid;
     float** population;
     float** next_population;
@@ -379,23 +378,24 @@ float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate
     parent2=NULL;
     pop_scores=NULL;
 
+    individual_dim=feature_count+1;
     img_grid = fmatrix_allocate_3d(lgth, wdth, 2);
-    next_population = fmatrix_allocate_2d(pop_size, INDIVIDUAL_DIM);
-    child1 = fmatrix_allocate_1d(INDIVIDUAL_DIM);
-    child2 = fmatrix_allocate_1d(INDIVIDUAL_DIM);
+    next_population = fmatrix_allocate_2d(pop_size, individual_dim);
+    child1 = fmatrix_allocate_1d(individual_dim);
+    child2 = fmatrix_allocate_1d(individual_dim);
 
     BuildImageGrid(img_grid, lgth, wdth);
-    population = InitializeRandomPopulation(pop_size);
-    pop_scores = EvaluatePopulationFitness(population, pop_size, img_features, img_grid, alpha, lgth, wdth);
-    best_solution = GetBest(population, pop_scores, pop_size);
+    population = InitializeRandomPopulation(pop_size, individual_dim);
+    pop_scores = EvaluatePopulationFitness(population, pop_size, img_features, img_grid, feature_count, alpha, lgth, wdth);
+    best_solution = GetBest(population, pop_scores, pop_size, individual_dim);
     best_score = GetMin(pop_scores, pop_size);
 
     // loop over generations
     for (k=0;k<max_generations;k++)
     {  
         // put elites in next_population and reset to zero the rest
-        elites = GetNBest(population, pop_scores, pop_size, NUM_ELITES);
-        for (i=0;i<pop_size;i++) for (j=0;j<INDIVIDUAL_DIM;j++) 
+        elites = GetNBest(population, pop_scores, pop_size, NUM_ELITES, individual_dim);
+        for (i=0;i<pop_size;i++) for (j=0;j<individual_dim;j++)
             if (i < NUM_ELITES) next_population[i][j] = elites[i][j];
             else next_population[i][j] = 0.0;
         free_fmatrix_2d(elites);
@@ -404,22 +404,22 @@ float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate
         // fill the rest of the population
         for (i=NUM_ELITES;i<pop_size;i=i+2)
         {
-            parent1 = SelectIndividual(population, pop_scores, pop_size);
-            parent2 = SelectIndividual(population, pop_scores, pop_size);
+            parent1 = SelectIndividual(population, pop_scores, pop_size, individual_dim);
+            parent2 = SelectIndividual(population, pop_scores, pop_size, individual_dim);
 
             if (randomize() < crossover_rate)
-                Crossover(parent1, parent2, child1, child2);
+                Crossover(parent1, parent2, child1, child2, individual_dim);
             else
             {
-                CopyIndividual(parent1, child1);
-                CopyIndividual(parent2, child2);
+                CopyIndividual(parent1, child1, individual_dim);
+                CopyIndividual(parent2, child2, individual_dim);
             }
 
-            if (randomize() < mutation_rate) Mutate(child1, std);
-            if (randomize() < mutation_rate) Mutate(child2, std);
+            if (randomize() < mutation_rate) Mutate(child1, std, individual_dim);
+            if (randomize() < mutation_rate) Mutate(child2, std, individual_dim);
 
             // add to next population
-            for (j=0;j<INDIVIDUAL_DIM;j++)
+            for (j=0;j<individual_dim;j++)
             {
                 next_population[i][j] = child1[j];
                 next_population[i+1][j] = child2[j];
@@ -429,13 +429,13 @@ float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate
         }
 
         // transfert to current population
-        for (i=0;i<pop_size;i++) for (j=0;j<INDIVIDUAL_DIM;j++)
+        for (i=0;i<pop_size;i++) for (j=0;j<individual_dim;j++)
             population[i][j] = next_population[i][j];
 
         // compute current best solution and score
         free_fmatrix_1d(pop_scores);
-        pop_scores = EvaluatePopulationFitness(population, pop_size, img_features, img_grid, alpha, lgth, wdth);
-        current_best_solution = GetBest(population, pop_scores, pop_size);
+        pop_scores = EvaluatePopulationFitness(population, pop_size, img_features, img_grid, feature_count, alpha, lgth, wdth);
+        current_best_solution = GetBest(population, pop_scores, pop_size, individual_dim);
         current_best_score = GetMin(pop_scores, pop_size);
 
         // update best solution and score

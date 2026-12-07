@@ -24,7 +24,6 @@
 /*------------------------------------------------*/
 
 #define NAME_IMG_OUT "segmentation" 
-#define N_FEATURES 1
 #define POPULATION_SIZE 100 
 #define MAX_GENERATIONS 100 
 #define CROSSOVER_RATE 1.0 
@@ -37,6 +36,7 @@ int main(int argc, char *argv[])
 {
     int i;
     int window_length;
+    int moment_count;
     int length,width;
     float alpha;
 
@@ -52,13 +52,14 @@ int main(int argc, char *argv[])
 
     printf("Entrez la taille de la fenetre (un seul cote, doit etre impair): ");
     scanf("%d",&window_length);
+    printf("Entrez le nombre de moments a utiliser: ");
+    scanf("%d",&moment_count);
     printf("Entrez le poid relatif l'agglomeration physique (alpha): ");
     scanf("%f",&alpha);
 
     /* Ouvrir l'image d'entree */
     img = LoadImagePgm(argv[1], &length, &width);
 
-    img_features = fmatrix_allocate_3d(length, width, N_FEATURES);
     img_tags = fmatrix_allocate_2d(length, width);
 
     /* normalisation pour stabiliser la regression logistique */
@@ -66,17 +67,32 @@ int main(int argc, char *argv[])
     Mult(img, 1.0/255, length, width);
 
     printf("\n\nCalcul des <<features>> de l'image...");
-    img_features = ComputeImageStatistics(img, length, width, window_length, N_FEATURES);
+    img_features = ComputeImageStatistics(img, length, width, window_length, moment_count);
+    if (img_features==NULL)
+    {
+        free_fmatrix_2d(img);
+        free_fmatrix_2d(img_tags);
+        fprintf(stderr, "Impossible de calculer les moments de l'image.\n");
+        return EXIT_FAILURE;
+    }
 
     printf("\n\nOptimisation en cours via algorithme genetique...");
-    solution = GeneticOptimization(POPULATION_SIZE,MAX_GENERATIONS,CROSSOVER_RATE,MUTATION_RATE,img_features, alpha, length, width);
+    solution = GeneticOptimization(POPULATION_SIZE,MAX_GENERATIONS,CROSSOVER_RATE,MUTATION_RATE,img_features, moment_count, alpha, length, width);
+    if (solution==NULL)
+    {
+        free_fmatrix_2d(img);
+        free_fmatrix_2d(img_tags);
+        free_fmatrix_3d(img_features);
+        fprintf(stderr, "Impossible d'optimiser avec ce nombre de moments.\n");
+        return EXIT_FAILURE;
+    }
 
     printf("\n\nImportance relative de chaque <<feature>>:\n");
-    for (i=0;i<N_FEATURES;i++) printf("\t%.2f", solution[i]);
-    printf("\nBiais: %.2f", solution[N_FEATURES]);
+    for (i=0;i<moment_count;i++) printf("\t%.2f", solution[i]);
+    printf("\nBiais: %.2f", solution[moment_count]);
 
     printf("\n\nCalcul du champ d'etiquettes depuis la meilleure solution...");
-    GetImageTags(img_tags, img_features, solution, length, width);
+    GetImageTags(img_tags, img_features, solution, moment_count, length, width);
 
     /* Sauvegarde du champ d'etiquettes */
     Recal(img_tags,length,width);
