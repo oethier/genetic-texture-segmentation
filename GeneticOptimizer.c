@@ -367,7 +367,7 @@ float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate
     float std=5.0;
     float best_score;
     float current_best_score;
-    int tolerance=100;
+    int tolerance=20;
     int tolerance_counter=0;
 
     population=NULL;
