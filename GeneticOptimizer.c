@@ -20,13 +20,25 @@
 /*------------------------------------------------*/
 /* DEFINITIONS -----------------------------------*/      
 /*------------------------------------------------*/
-#define INDIVIDUAL_DIM 1
+#define INPUT_FEATURE_COUNT 1
+#define INDIVIDUAL_DIM (INPUT_FEATURE_COUNT + 1)
 #define NUM_ELITES 10
 #define TEMPERATURE 1.0
 
 /*------------------------------------------------*/
 /* FONCTIONS -------------------------------------*/                     
 /*------------------------------------------------*/
+float signed_gaussian_noise(float mean, float var)
+{
+    float noise,theta;
+
+    noise=sqrt(-2*var*log(1.0-((float)rand()/RAND_MAX)));
+    theta=(float)rand()*1.9175345E-4-PI;
+    noise=noise*cos(theta);
+    noise+=mean;
+    return noise;
+}
+
 void BuildImageGrid(float*** img_grid, int lgth, int wdth)
 {
     int i,j;
@@ -44,7 +56,9 @@ float ProbaRegression(float* features,float* individual)
     float value=0.0;
     float prob;
 
-    for (k=0;k<INDIVIDUAL_DIM;k++) value+=individual[k]*features[k];
+    for (k=0;k<INPUT_FEATURE_COUNT;k++) value+=individual[k]*features[k];
+    value+=individual[INPUT_FEATURE_COUNT];// add bias
+    // logistic regression
     prob = 1.0/(1.0+exp(-value));
     if (prob < 0.5)
         return 0;
@@ -67,12 +81,12 @@ float** InitializeRandomPopulation(int pop_size)
     population = fmatrix_allocate_2d(pop_size, INDIVIDUAL_DIM);
 
     for (i=0;i<pop_size;i++) for (j=0;j<INDIVIDUAL_DIM;j++)
-        population[i][j] = gaussian_noise(1.0,1.0);
+        population[i][j] = signed_gaussian_noise(0.0,1.0);
 
     return population;
 }
 
-float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int wdth)
+float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int wdth, int feature_count)
 {   
     int i,j,k;
     int n=lgth*wdth;
@@ -83,12 +97,12 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
     float* mean1;
     float between=0.0,within=0.0,diff;
 
-    global_mean = fmatrix_allocate_1d(INDIVIDUAL_DIM);
-    mean0 = fmatrix_allocate_1d(INDIVIDUAL_DIM);
-    mean1 = fmatrix_allocate_1d(INDIVIDUAL_DIM);
+    global_mean = fmatrix_allocate_1d(feature_count);
+    mean0 = fmatrix_allocate_1d(feature_count);
+    mean1 = fmatrix_allocate_1d(feature_count);
 
     // initialize all means to zero
-    for (k=0;k<INDIVIDUAL_DIM;k++)
+    for (k=0;k<feature_count;k++)
     {
         global_mean[k]=0.0;
         mean0[k]=0.0;
@@ -98,7 +112,7 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
     // compute global and class means
     for (i=0;i<lgth;i++) for (j=0;j<wdth;j++)
     {
-        for (k=0;k<INDIVIDUAL_DIM;k++)
+        for (k=0;k<feature_count;k++)
         {
             global_mean[k]+=img_features[i][j][k];
             if (image_tags[i][j]==0.0)
@@ -114,7 +128,7 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
         else count1++;
     }
 
-    for (k=0;k<INDIVIDUAL_DIM;k++)
+    for (k=0;k<feature_count;k++)
     {
         global_mean[k]/=n;
         if (count0>0) mean0[k]/=count0;
@@ -134,7 +148,7 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
     }
 
     // compute between-cluster sum of squares BCSS
-    for (k=0;k<INDIVIDUAL_DIM;k++)
+    for (k=0;k<feature_count;k++)
     {
         if (count0>0)
         {
@@ -151,7 +165,7 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
     // compute within-cluster sum of squares BCSS
     for (i=0;i<lgth;i++) for (j=0;j<wdth;j++)
     {
-        for (k=0;k<INDIVIDUAL_DIM;k++)
+        for (k=0;k<feature_count;k++)
         {
             if (image_tags[i][j]==0.0)
                 diff=img_features[i][j][k]-mean0[k];
@@ -169,6 +183,9 @@ float CalinskiHarabasz(float** image_tags, float*** img_features, int lgth, int 
 
     // compute reciprocal so lower is better, and bound between 0 and 1
     score=1.0/(1.0+ch);
+    free_fmatrix_1d(global_mean);
+    free_fmatrix_1d(mean0);
+    free_fmatrix_1d(mean1);
     return score;
 }
 
@@ -177,11 +194,11 @@ void GetImageTags(float** img_tags, float*** img_features, float* individual, in
     int i,j,k;
     float* features;
 
-    features = fmatrix_allocate_1d(INDIVIDUAL_DIM);
+    features = fmatrix_allocate_1d(INPUT_FEATURE_COUNT);
 
     for (i=0;i<lgth;i++) for (j=0;j<wdth;j++)
     {
-        for (k=0;k<INDIVIDUAL_DIM;k++) features[k]=img_features[i][j][k];
+        for (k=0;k<INPUT_FEATURE_COUNT;k++) features[k]=img_features[i][j][k];
         img_tags[i][j] = ProbaRegression(features, individual);
     }
     free_fmatrix_1d(features);
@@ -189,7 +206,6 @@ void GetImageTags(float** img_tags, float*** img_features, float* individual, in
 
 float EvaluateIndividualFitness(float* individual, float*** img_features, float*** img_grid, float alpha, int lgth, int wdth)
 {   
-    int i,j,k;
     float score_features;
     float score_position;
     float** img_tags;
@@ -197,8 +213,8 @@ float EvaluateIndividualFitness(float* individual, float*** img_features, float*
     img_tags = fmatrix_allocate_2d(lgth, wdth);
     
     GetImageTags(img_tags, img_features, individual, lgth, wdth);
-    score_features = CalinskiHarabasz(img_tags, img_features, lgth,wdth);
-    score_position = CalinskiHarabasz(img_tags, img_grid, lgth,wdth);
+    score_features = CalinskiHarabasz(img_tags, img_features, lgth, wdth, INPUT_FEATURE_COUNT);
+    score_position = CalinskiHarabasz(img_tags, img_grid, lgth, wdth, 2);
 
     free_fmatrix_2d(img_tags);
     
@@ -329,7 +345,7 @@ void Mutate(float* child, float std)
     int k;
 
     for (k=0;k<INDIVIDUAL_DIM;k++)
-        child[k]+=gaussian_noise(0.0,std);
+        child[k]+=signed_gaussian_noise(0.0,std);
 }
 
 float* GeneticOptimization(int pop_size,int max_generations,float crossover_rate,float mutation_rate,float*** img_features, float alpha, int lgth, int wdth)

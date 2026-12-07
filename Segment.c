@@ -35,7 +35,7 @@
 /*------------------------------------------------*/
 int main(int argc, char *argv[])
 {
-    int i,j;
+    int i;
     int window_length;
     int length,width;
     float alpha;
@@ -60,7 +60,6 @@ int main(int argc, char *argv[])
 
     img_features = fmatrix_allocate_3d(length, width, N_FEATURES);
     img_tags = fmatrix_allocate_2d(length, width);
-    solution = fmatrix_allocate_1d(N_FEATURES);
 
     /* normalisation pour stabiliser la regression logistique */
     Recal(img, length, width);
@@ -74,6 +73,7 @@ int main(int argc, char *argv[])
 
     printf("\n\nImportance relative de chaque <<feature>>:\n");
     for (i=0;i<N_FEATURES;i++) printf("\t%.2f", solution[i]);
+    printf("\nBiais: %.2f", solution[N_FEATURES]);
 
     printf("\n\nCalcul du champ d'etiquettes depuis la meilleure solution...");
     GetImageTags(img_tags, img_features, solution, length, width);
